@@ -307,6 +307,13 @@ impl TranscriptionManager {
                     let settings = get_settings(&app_handle_cloned);
                     let timeout = settings.model_unload_timeout;
 
+                    // Server role keeps the model resident so remote clients never
+                    // pay a cold load / GPU pipeline recompile between requests.
+                    if settings.stt_server_enabled {
+                        manager_cloned.touch_activity();
+                        continue;
+                    }
+
                     // Skip Immediately — that variant is handled by
                     // maybe_unload_immediately() after each transcription.
                     // Treating it as 0s here would unload the model mid-recording.
@@ -448,6 +455,10 @@ impl TranscriptionManager {
     /// Unloads the model immediately if the setting is enabled and the model is loaded
     pub fn maybe_unload_immediately(&self, context: &str) {
         let settings = get_settings(&self.app_handle);
+        // Server role keeps the model resident across requests.
+        if settings.stt_server_enabled {
+            return;
+        }
         if settings.model_unload_timeout == ModelUnloadTimeout::Immediately
             && self.is_model_loaded()
         {
@@ -1131,6 +1142,32 @@ impl TranscriptionManager {
             return Ok(String::new());
         }
 
+        // Client role: offload to the selected remote Handy server when one is
+        // set. The server runs the same batch pipeline (custom words + filtering
+        // included), so its text is returned as-is. On any failure we fall
+        // through to the local path, which needs a local fallback model loaded.
+        let client_settings = get_settings(&self.app_handle);
+        let remote_server = client_settings.stt_remote_server.clone();
+        if !remote_server.is_empty() {
+            match transcribe_remote(&remote_server, &client_settings.stt_remote_password, &audio) {
+                Ok(text) => {
+                    let audio_secs = audio.len() as f64 / 16_000.0;
+                    info!(
+                        "Remote transcription via '{}' returned {} chars for {:.2}s of audio",
+                        remote_server,
+                        text.chars().count(),
+                        audio_secs
+                    );
+                    self.maybe_unload_immediately("remote transcription");
+                    return Ok(text);
+                }
+                Err(e) => warn!(
+                    "Remote transcription via '{}' failed ({e}); falling back to local",
+                    remote_server
+                ),
+            }
+        }
+
         // Check if model is loaded, if not try to load it
         {
             // If the model is loading, wait for it to complete.
@@ -1429,6 +1466,76 @@ impl TranscriptionManager {
 
         Ok(final_result)
     }
+}
+
+/// POST 16 kHz mono audio to a remote Handy server and return its
+/// transcription. `address` is a direct "host:port" (a bare host defaults to
+/// port 51888).
+fn transcribe_remote(address: &str, password: &str, audio: &[f32]) -> Result<String> {
+    let host_port = if address.contains(':') {
+        address.to_string()
+    } else {
+        format!("{}:51888", address)
+    };
+    let url = format!("http://{}/transcribe", host_port);
+    let wav = encode_wav_16k_mono(audio)?;
+    let password = password.to_string();
+
+    // transcribe() may be called from inside Tauri's async runtime. reqwest::blocking
+    // owns a runtime it builds and drops, and dropping a runtime from within an async
+    // context panics — so run the whole blocking exchange on a plain thread.
+    std::thread::spawn(move || -> Result<String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(120))
+            .build()
+            .map_err(|e| anyhow::anyhow!("failed to build http client: {}", e))?;
+        let mut req = client
+            .post(&url)
+            .header("Content-Type", "audio/wav")
+            .body(wav);
+        if !password.is_empty() {
+            req = req.basic_auth("handy", Some(&password));
+        }
+        let resp = req
+            .send()
+            .map_err(|e| anyhow::anyhow!("request to {} failed: {}", url, e))?;
+
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().unwrap_or_default();
+            return Err(anyhow::anyhow!("server returned {}: {}", status, body));
+        }
+
+        let value: serde_json::Value = resp
+            .json()
+            .map_err(|e| anyhow::anyhow!("invalid response: {}", e))?;
+        value
+            .get("text")
+            .and_then(|t| t.as_str())
+            .map(|s| s.to_string())
+            .ok_or_else(|| anyhow::anyhow!("response missing 'text' field"))
+    })
+    .join()
+    .map_err(|_| anyhow::anyhow!("remote transcription thread panicked"))?
+}
+
+fn encode_wav_16k_mono(audio: &[f32]) -> Result<Vec<u8>> {
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 16_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    {
+        let mut writer = hound::WavWriter::new(&mut cursor, spec)?;
+        for &sample in audio {
+            let clamped = sample.clamp(-1.0, 1.0);
+            writer.write_sample((clamped * i16::MAX as f32) as i16)?;
+        }
+        writer.finalize()?;
+    }
+    Ok(cursor.into_inner())
 }
 
 struct StreamPerf {

@@ -202,6 +202,28 @@
     "models": {
       "title": "Transcription Models",
       "description": "Select a transcription model or download additional models. Different models offer varying levels of accuracy and speed.",
+      "backend": {
+        "groupTitle": "Transcription Backend",
+        "title": "Transcribe on",
+        "description": "Choose where speech is transcribed: locally on this device, offloaded to a Handy server on your network, or serve other Handy clients from this device.",
+        "mode": {
+          "local": "This device (local)",
+          "remote": "Remote server",
+          "server": "Run as server"
+        },
+        "remote": {
+          "hint": "Server address as host:port, e.g. 192.168.1.20:51888. A bare host uses port 51888.",
+          "password": "Password (optional)",
+          "heading": "Models on {{address}} — select which one the server uses, or download more to it.",
+          "error": "Couldn't reach the server: {{error}}",
+          "deleteConfirm": "Delete {{model}} from the server? It can be downloaded again later."
+        },
+        "server": {
+          "port": "Port",
+          "password": "Password (optional)",
+          "note": "Advertises on the network and serves transcription to other Handy clients. Keeps the model loaded. Takes effect after a restart."
+        }
+      },
       "searchPlaceholder": "Search models by name…",
       "yourModels": "Downloaded Models",
       "availableModels": "Available to Download",

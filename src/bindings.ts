@@ -689,6 +689,125 @@ async rescanLocalModels() : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async listRemoteServers() : Promise<RemoteServer[]> {
+    return await TAURI_INVOKE("list_remote_servers");
+},
+async getRemoteServer() : Promise<string> {
+    return await TAURI_INVOKE("get_remote_server");
+},
+/**
+ * Select the remote Handy server (by its advertised name) to offload
+ * transcription to. An empty string means transcribe locally.
+ */
+async setRemoteServer(name: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_remote_server", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Enable/disable the server role. The listener binds at startup, so a change
+ * takes effect on the next launch.
+ */
+async setSttServerEnabled(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_stt_server_enabled", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setSttServerPort(port: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_stt_server_port", { port }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * List the models on a remote Handy server (installed + downloadable), for the
+ * Models tab when a remote server is the selected backend.
+ */
+async listRemoteModels(address: string) : Promise<Result<ModelInfo[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_remote_models", { address }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Switch the active model on a remote Handy server (blocks until it is loaded
+ * and warmed).
+ */
+async selectRemoteModel(address: string, id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("select_remote_model", { address, id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Start a background download of a model on a remote Handy server. Poll
+ * `list_remote_models` for progress.
+ */
+async downloadRemoteModel(address: string, id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("download_remote_model", { address, id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Delete a downloaded model on a remote Handy server.
+ */
+async deleteRemoteModel(address: string, id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_remote_model", { address, id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The id of the model the remote Handy server is currently using.
+ */
+async getRemoteCurrentModel(address: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_remote_current_model", { address }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Set the client's password for the remote server (empty = none).
+ */
+async setRemotePassword(password: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_remote_password", { password }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Set the server's required password (empty = open). Takes effect immediately
+ * for new requests.
+ */
+async setSttServerPassword(password: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_stt_server_password", { password }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async updateMicrophoneMode(alwaysOn: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("update_microphone_mode", { alwaysOn }) };
@@ -865,10 +984,8 @@ async updateRecordingRetentionPeriod(period: string) : Promise<Result<null, stri
 }
 },
 /**
- * Checks if the Mac is a laptop by detecting battery presence
- * 
- * This uses pmset to check for battery information.
- * Returns true if a battery is detected (laptop), false otherwise (desktop)
+ * Stub implementation for non-macOS platforms
+ * Always returns false since laptop detection is macOS-specific
  */
 async isLaptop() : Promise<Result<boolean, string>> {
     try {
@@ -936,7 +1053,30 @@ reliable_paste?: boolean; typing_tool?: TypingTool; external_script_path?: strin
  * not gated on this — that follows model capability. Migrated from the old
  * `overlay_position` (position `none` → style `None`).
  */
-overlay_style?: OverlayStyle }
+overlay_style?: OverlayStyle; 
+/**
+ * Server role: advertise this instance over mDNS and serve batch
+ * transcription over HTTP so other Handy clients on the LAN can offload
+ * inference here. The model is kept warm while this is on.
+ */
+stt_server_enabled?: boolean; stt_server_port?: number; 
+/**
+ * Name advertised to clients; falls back to the hostname when empty.
+ */
+stt_server_name?: string; 
+/**
+ * Optional password required to use the server (HTTP Basic). Empty = open.
+ */
+stt_server_password?: string; 
+/**
+ * Client role: the remote Handy server ("host:port") to offload transcription
+ * to. Empty means transcribe locally; on failure the local model is used.
+ */
+stt_remote_server?: string; 
+/**
+ * Password sent to the remote server when it requires auth. Empty = none.
+ */
+stt_remote_password?: string }
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"
 export type AvailableAccelerators = { transcribe: string[]; ort: string[]; gpu_devices: GpuDeviceOption[] }
@@ -1010,6 +1150,11 @@ export type PasteMethod = "ctrl_v" | "direct" | "none" | "shift_insert" | "ctrl_
 export type PermissionAccess = "allowed" | "denied" | "unknown"
 export type PostProcessProvider = { id: string; label: string; base_url: string; allow_base_url_edit?: boolean; models_endpoint?: string | null; supports_structured_output?: boolean }
 export type RecordingRetentionPeriod = "never" | "preserve_limit" | "days_3" | "weeks_2" | "months_3"
+/**
+ * A Handy transcription server discovered on the LAN over mDNS. `addr` is a
+ * URL-ready host (IPv6 is bracketed); `model`/`backend` come from the TXT record.
+ */
+export type RemoteServer = { name: string; addr: string; port: number; model: string | null; backend: string | null }
 export type SecretMap = Partial<{ [key in string]: string }>
 export type SecureInputStatus = { 
 /**

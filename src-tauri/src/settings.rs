@@ -469,6 +469,30 @@ pub struct AppSettings {
     /// `overlay_position` (position `none` → style `None`).
     #[serde(default = "default_overlay_style")]
     pub overlay_style: OverlayStyle,
+    /// Server role: advertise this instance over mDNS and serve batch
+    /// transcription over HTTP so other Handy clients on the LAN can offload
+    /// inference here. The model is kept warm while this is on.
+    #[serde(default)]
+    pub stt_server_enabled: bool,
+    #[serde(default = "default_stt_server_port")]
+    pub stt_server_port: u16,
+    /// Name advertised to clients; falls back to the hostname when empty.
+    #[serde(default)]
+    pub stt_server_name: String,
+    /// Optional password required to use the server (HTTP Basic). Empty = open.
+    #[serde(default)]
+    pub stt_server_password: String,
+    /// Client role: the remote Handy server ("host:port") to offload transcription
+    /// to. Empty means transcribe locally; on failure the local model is used.
+    #[serde(default)]
+    pub stt_remote_server: String,
+    /// Password sent to the remote server when it requires auth. Empty = none.
+    #[serde(default)]
+    pub stt_remote_password: String,
+}
+
+fn default_stt_server_port() -> u16 {
+    51888
 }
 
 fn default_model() -> String {
@@ -900,6 +924,12 @@ pub fn get_default_settings() -> AppSettings {
         extra_recording_buffer_ms: 0,
         vad_enabled: default_vad_enabled(),
         overlay_style: default_overlay_style(),
+        stt_server_enabled: false,
+        stt_server_port: default_stt_server_port(),
+        stt_server_name: String::new(),
+        stt_server_password: String::new(),
+        stt_remote_server: String::new(),
+        stt_remote_password: String::new(),
     }
 }
 

@@ -166,6 +166,13 @@ const settingUpdaters: {
     commands.changeTranscribeGpuDevice(value as number),
   extra_recording_buffer_ms: (value) =>
     commands.changeExtraRecordingBufferSetting(value as number),
+  stt_remote_server: (value) => commands.setRemoteServer(value as string),
+  stt_remote_password: (value) => commands.setRemotePassword(value as string),
+  stt_server_enabled: (value) =>
+    commands.setSttServerEnabled(value as boolean),
+  stt_server_port: (value) => commands.setSttServerPort(value as number),
+  stt_server_password: (value) =>
+    commands.setSttServerPassword(value as string),
 };
 
 export const useSettingsStore = create<SettingsStore>()(

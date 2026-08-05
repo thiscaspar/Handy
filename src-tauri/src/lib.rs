@@ -15,6 +15,8 @@ mod managers;
 mod overlay;
 mod paste_tx;
 pub mod portable;
+mod remote_discovery;
+mod remote_server;
 mod secure_input;
 mod settings;
 mod shortcut;
@@ -334,6 +336,14 @@ fn initialize_core_logic(app_handle: &AppHandle) {
 
     // Create the recording overlay window (hidden by default)
     utils::create_recording_overlay(app_handle);
+
+    // Server role: if enabled, advertise over mDNS and serve batch transcription
+    // to other Handy clients on the LAN. No-op when disabled.
+    remote_server::start_if_enabled(app_handle, transcription_manager.clone());
+
+    // Client role: continuously discover Handy servers on the LAN so they can be
+    // selected as a transcription backend.
+    remote_discovery::start();
 }
 
 #[tauri::command]
@@ -680,6 +690,18 @@ pub fn run(cli_args: CliArgs) {
             commands::models::get_transcription_model_status,
             commands::models::is_model_loading,
             commands::models::rescan_local_models,
+            commands::remote::list_remote_servers,
+            commands::remote::get_remote_server,
+            commands::remote::set_remote_server,
+            commands::remote::set_stt_server_enabled,
+            commands::remote::set_stt_server_port,
+            commands::remote::list_remote_models,
+            commands::remote::select_remote_model,
+            commands::remote::download_remote_model,
+            commands::remote::delete_remote_model,
+            commands::remote::get_remote_current_model,
+            commands::remote::set_remote_password,
+            commands::remote::set_stt_server_password,
             commands::audio::update_microphone_mode,
             commands::audio::get_microphone_mode,
             commands::audio::get_windows_microphone_permission_status,

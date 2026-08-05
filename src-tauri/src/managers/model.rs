@@ -1149,6 +1149,18 @@ impl ModelManager {
             let models = self.available_models.lock().unwrap();
             models.values().cloned().collect()
         };
+        // Reflect live download progress from the `.partial` file on disk. The
+        // registry's `partial_size` isn't updated per-chunk (the local UI reads
+        // progress from events instead), so a poller — e.g. a remote client over
+        // HTTP — would otherwise see a stuck 0. Only touches in-flight downloads.
+        for model in &mut list {
+            if model.is_downloading {
+                let partial = self.models_dir.join(format!("{}.partial", model.filename));
+                if let Ok(meta) = std::fs::metadata(&partial) {
+                    model.partial_size = meta.len();
+                }
+            }
+        }
         // Stable, reasonable order: catalog editorial rank first (lower = higher
         // priority), then any other recommended model, then by accuracy, speed,
         // and name. `ModelInfo` doesn't carry rank, so resolve it by id from the

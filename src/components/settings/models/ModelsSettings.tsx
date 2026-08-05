@@ -11,6 +11,10 @@ import {
   supportsLanguageCode,
 } from "@/lib/constants/languages.ts";
 import type { ModelInfo } from "@/bindings";
+import { SettingsGroup } from "../../ui/SettingsGroup";
+import { TranscriptionBackend } from "../TranscriptionBackend";
+import { RemoteModelsSettings } from "./RemoteModelsSettings";
+import { useSettings } from "../../../hooks/useSettings";
 
 // check if model supports a language based on its supported_languages list
 const modelSupportsLanguage = (model: ModelInfo, langCode: string): boolean => {
@@ -25,6 +29,10 @@ const isLegacyModel = (model: ModelInfo): boolean =>
 
 export const ModelsSettings: React.FC = () => {
   const { t } = useTranslation();
+  const { getSetting } = useSettings();
+  const remoteAddress = (getSetting("stt_remote_server") as string) ?? "";
+  const serverEnabled = (getSetting("stt_server_enabled") as boolean) ?? false;
+  const isRemote = !serverEnabled && remoteAddress.length > 0;
   const [switchingModelId, setSwitchingModelId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [languageFilter, setLanguageFilter] = useState("all");
@@ -234,6 +242,15 @@ export const ModelsSettings: React.FC = () => {
         </p>
       </div>
 
+      {/* Transcription backend: local vs a discovered LAN Handy server */}
+      <SettingsGroup title={t("settings.models.backend.groupTitle")}>
+        <TranscriptionBackend descriptionMode="tooltip" grouped={true} />
+      </SettingsGroup>
+
+      {isRemote && <RemoteModelsSettings address={remoteAddress} />}
+
+      {!isRemote && (
+        <>
       {/* Search bar — filter the catalog by name or description */}
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text/40 pointer-events-none" />
@@ -407,6 +424,8 @@ export const ModelsSettings: React.FC = () => {
         <div className="text-center py-8 text-text/50">
           {t("settings.models.noModelsMatch")}
         </div>
+      )}
+        </>
       )}
     </div>
   );
