@@ -47,6 +47,9 @@
         vulkan-loader
         vulkan-headers
         shaderc
+        # nixpkgs' cargo setup hook sets LIBSQLITE3_SYS_USE_PKG_CONFIG=1, which
+        # overrides rusqlite's "bundled" feature: it links the system sqlite.
+        sqlite
       ];
 
       # GStreamer plugins for WebKitGTK audio/video
